@@ -54,21 +54,18 @@
   .next-card .big{font-size:20px;margin-bottom:4px}
   .next-card .hint{margin-bottom:16px}
 
-  /* 1. повтори ритм */
   .simon{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;gap:14px;place-content:center;padding:34px 40px}
   .pad{border-radius:22px;border:2px solid rgba(255,255,255,.12);box-shadow:0 12px 28px rgba(0,0,0,.35);transition:.15s;opacity:.55;min-height:120px}
   .pad.lit{opacity:1;transform:scale(1.03);box-shadow:0 0 34px rgba(255,255,255,.55)}
   .pad:active{transform:scale(.98)}
 
-  /* 2. найди отличного */
-  .odd-grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;place-content:center;padding:28px 12px}
+  .odd-grid{position:absolute;inset:0;display:grid;gap:8px;place-content:center;padding:28px 12px}
   .odd-cell{border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(129,140,248,.25);display:grid;place-items:center;font-size:30px;cursor:pointer;aspect-ratio:1/1}
   .odd-cell.shake{animation:sh .3s}
   .odd-cell.bingo{background:rgba(34,197,139,.3);border-color:rgba(34,197,139,.8)}
   @keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 
-  /* 3. пятнашки 2x3 */
-  .puzzle{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,130px);gap:10px;padding:0 16px}
+  .puzzle{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:grid;gap:10px;padding:0 16px}
   .tile{border-radius:18px;border:0;font:inherit;font-size:36px;font-weight:800;color:#fff;background:linear-gradient(135deg,rgba(91,140,255,.6),rgba(34,197,139,.5));box-shadow:0 10px 22px rgba(0,0,0,.3);cursor:pointer;display:grid;place-items:center;transition:transform .15s}
   .tile.empty{background:rgba(255,255,255,.05);box-shadow:none;cursor:default}
   .tile:active{transform:scale(.97)}
@@ -89,8 +86,8 @@
       <div class="card">
         <div class="emoji-xl">🚪✨</div>
         <h1>Я отошёл ненадолго</h1>
-        <p>Пока меня нет — <b>3 маленькие игры</b>. Займёт меньше минуты, проиграть нельзя.</p>
-        <p class="hint">Нажми «Начать», когда будешь готов.</p>
+        <p>Пока меня нет — <b>3 игры, по 3 уровня сложности</b> в каждой. Уровень нужно пройти, чтобы открыть следующий.</p>
+        <p class="hint">Проиграть нельзя. Займёт пару минут.</p>
         <button class="btn" id="startBtn">Начать 🚀</button>
       </div>
     </section>
@@ -119,7 +116,7 @@
         <div class="emoji-xl">🎉</div>
         <h1 style="font-size:28px">Спасибо, что сыграл!</h1>
         <p class="big">Скоро приду ✨</p>
-        <p class="hint" style="margin-top:10px">А пока можешь пройти ещё раз — игры каждый раз другие.</p>
+        <p class="hint" style="margin-top:10px">А пока можешь пройти всё ещё раз — уровни перемешаются.</p>
         <button class="btn" id="replayBtn" style="margin-top:16px;max-width:300px;margin-left:auto;margin-right:auto">Сыграть ещё раз 🔄</button>
       </div>
     </section>
@@ -130,8 +127,8 @@
 <script>
 (function () {
   "use strict";
-  var TOTAL = 3;
-  var stars = 0, queue = [], current = 0, timers = [];
+  var GAMES_TOTAL = 3, LEVELS = 3;
+  var stars = 0, queue = [], gameIndex = 0, level = 0, timers = [];
   var IS_QA = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && /qa=/.test(location.search);
   var $ = function (id) { return document.getElementById(id); };
   var audio = null;
@@ -148,14 +145,13 @@
   function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
   function toast(text, ms) {
     var t = $("toast"); t.textContent = text; t.classList.add("on");
-    clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove("on"); }, ms || 1600);
+    clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove("on"); }, ms || 1500);
   }
   function show(id) {
     document.querySelectorAll(".screen").forEach(function (s) { s.classList.remove("on"); });
     $(id).classList.add("on");
   }
   function later(fn, ms) { var t = setTimeout(fn, ms); timers.push(t); return t; }
-  function every(fn, ms) { var t = setInterval(fn, ms); timers.push(t); return t; }
   function clearTimers() { timers.forEach(function (t) { clearTimeout(t); clearInterval(t); }); timers = []; }
   function shuffle(a) {
     a = a.slice();
@@ -196,40 +192,46 @@
   /* ================= ИГРЫ ================= */
   var GAMES = [];
 
-  /* 1. повтори ритм (Simon) */
+  /* 1. повтори ритм: длина последовательности растёт */
   GAMES.push({
     title: "Повтори ритм 🎵",
-    hint: "Смотри, какие цвета загораются, и повтори их по порядку. Ошибка не страшна — просто начнём заново.",
-    mount: function (stage, done) {
+    hints: [
+      "Уровень 1 — повтори 3 цвета по порядку.",
+      "Уровень 2 — уже 4 цвета.",
+      "Уровень 3 — 5 цветов и чуть быстрее."
+    ],
+    mount: function (stage, lvl, done) {
       var COLORS = [
         { bg: "linear-gradient(135deg,#ff5d7a,#d92b52)", freq: 392 },
         { bg: "linear-gradient(135deg,#ffb84d,#e08a00)", freq: 494 },
         { bg: "linear-gradient(135deg,#22c58b,#0b7a63)", freq: 587 },
         { bg: "linear-gradient(135deg,#5b8cff,#2f57d6)", freq: 698 }
       ];
+      var LEN = [3, 4, 5][lvl];
+      var FLASH = [420, 360, 300][lvl];
       var grid = document.createElement("div"); grid.className = "simon";
       var pads = COLORS.map(function (c, i) {
         var b = document.createElement("button");
         b.className = "pad"; b.style.background = c.bg;
-        b.dataset.i = String(i);
         grid.appendChild(b);
         return b;
       });
       stage.appendChild(grid);
-      var seq = [0, 1, 2, 3].map(function () { return Math.floor(Math.random() * 4); });
+      var seq = [];
+      for (var s = 0; s < LEN; s++) seq.push(Math.floor(Math.random() * 4));
       var pos = 0, locked = true, finished = false;
-      progress(0, seq.length);
+      progress(0, LEN);
       function lit(i, ms, cb) {
         pads[i].classList.add("lit");
-        beep(COLORS[i].freq, ms / 1000);
+        beep(COLORS[i].freq, Math.max(0.08, ms / 1000), "sine");
         setTimeout(function () { pads[i].classList.remove("lit"); if (cb) cb(); }, ms);
       }
       function playSeq() {
-        locked = true; pos = 0; progress(0, seq.length);
+        locked = true; pos = 0; progress(0, LEN);
         var k = 0;
         (function next() {
           if (k >= seq.length) { locked = false; return; }
-          lit(seq[k], 420, function () { k++; setTimeout(next, 180); });
+          lit(seq[k], FLASH, function () { k++; setTimeout(next, 170); });
         })();
       }
       pads.forEach(function (b, i) {
@@ -237,44 +239,51 @@
           e.preventDefault();
           if (locked || finished) return;
           if (i === seq[pos]) {
-            pos++; progress(pos, seq.length);
+            pos++; progress(pos, LEN);
             beep(COLORS[i].freq, .12); buzz(10);
-            lit(i, 160);
+            lit(i, 150);
             if (pos >= seq.length) { finished = true; done(); }
           } else {
             locked = true;
-            toast("Ой! Начнём ещё раз 🙂", 1200);
+            toast("Ой! Начнём ещё раз 🙂", 1100);
             beep(180, .2, "sawtooth"); buzz(30);
-            setTimeout(playSeq, 900);
+            setTimeout(playSeq, 800);
           }
         });
       });
-      setTimeout(playSeq, 600);
+      setTimeout(playSeq, 550);
     }
   });
 
-  /* 2. найди отличного */
+  /* 2. найди отличного: поле и раунды растут */
   GAMES.push({
     title: "Найди отличного 🔍",
-    hint: "Три раунда: среди одинаковых значков найди один другой.",
-    mount: function (stage, done) {
-      var ROUNDS = [
-        { base: "😄", odd: "😎" },
-        { base: "🍎", odd: "🍏" },
-        { base: "⭐", odd: "🌟" }
-      ];
+    hints: [
+      "Уровень 1 — поле 3×3, один раунд.",
+      "Уровень 2 — поле 4×4, два раунда.",
+      "Уровень 3 — поле 4×4, три раунда и похожие значки."
+    ],
+    mount: function (stage, lvl, done) {
+      var CFG = [
+        { cols: 3, rounds: 1, pairs: [["😄", "😎"]] },
+        { cols: 4, rounds: 2, pairs: [["🍎", "🍏"], ["⭐", "🌟"]] },
+        { cols: 4, rounds: 3, pairs: [["😀", "😎"], ["😊", "😉"], ["🍎", "🍐"]] }
+      ][lvl];
       var round = 0;
       var grid = document.createElement("div"); grid.className = "odd-grid";
+      grid.style.gridTemplateColumns = "repeat(" + CFG.cols + ", 1fr)";
+      grid.style.width = Math.min(92, 40 + CFG.cols * 14) + "vw";
+      grid.style.maxWidth = "420px";
       stage.appendChild(grid);
-      progress(0, ROUNDS.length);
+      progress(0, CFG.rounds);
       function render() {
-        var r = ROUNDS[round];
-        var N = 16, oddIdx = Math.floor(Math.random() * N);
+        var pair = CFG.pairs[round % CFG.pairs.length];
+        var N = CFG.cols * CFG.cols, oddIdx = Math.floor(Math.random() * N);
         grid.innerHTML = "";
         for (var i = 0; i < N; i++) {
           var cell = document.createElement("button");
           cell.className = "odd-cell";
-          cell.textContent = i === oddIdx ? r.odd : r.base;
+          cell.textContent = i === oddIdx ? pair[1] : pair[0];
           (function (isOdd, el) {
             el.addEventListener("pointerdown", function (e) {
               e.preventDefault();
@@ -282,13 +291,13 @@
               if (isOdd) {
                 el.classList.add("bingo"); el.dataset.lock = "1";
                 beep(880, .12); buzz(20);
-                round++; progress(round, ROUNDS.length);
-                if (round >= ROUNDS.length) later(done, 500);
-                else later(render, 500);
+                round++; progress(round, CFG.rounds);
+                if (round >= CFG.rounds) later(done, 450);
+                else later(render, 450);
               } else {
                 el.classList.add("shake"); beep(220, .1, "sawtooth");
                 later(function () { el.classList.remove("shake"); }, 320);
-                toast("Это обычный 😉", 900);
+                toast("Это обычный 😉", 800);
               }
             });
           })(i === oddIdx, cell);
@@ -299,83 +308,117 @@
     }
   });
 
-  /* 3. пятнашки 2x3 */
+  /* 3. пятнашки: 2×2 → 2×3 → 3×3 */
   GAMES.push({
     title: "Собери картинку 🧩",
-    hint: "Передвигай плитки на пустое место. Расставь числа по порядку: 1 2 3 / 4 5.",
-    mount: function (stage, done) {
+    hints: [
+      "Уровень 1 — поле 2×2, числа 1–3.",
+      "Уровень 2 — поле 2×3, числа 1–5.",
+      "Уровень 3 — поле 3×3, числа 1–8."
+    ],
+    mount: function (stage, lvl, done) {
+      var SIZE = [[2, 2], [2, 3], [3, 3]][lvl];
+      var ROWS = SIZE[0], COLS = SIZE[1], N = ROWS * COLS;
       var grid = document.createElement("div"); grid.className = "puzzle";
+      grid.style.gridTemplateColumns = "repeat(" + COLS + ", 1fr)";
+      grid.style.gridTemplateRows = "repeat(" + ROWS + ", " + (ROWS === 3 ? 92 : 118) + "px)";
       stage.appendChild(grid);
-      var board = [1, 2, 3, 4, 5, 0];
-      // перемешиваем случайными ходами из решённого состояния — всегда решаемо
-      function neighbors(zero) { return [[1, 3], [0, 2, 4], [1, 5], [0, 4], [1, 3, 5], [2, 4]][zero]; }
-      var zero = 5;
-      for (var step = 0; step < 60; step++) {
+      function neighbors(idx) {
+        var r = Math.floor(idx / COLS), c = idx % COLS, out = [];
+        if (r > 0) out.push(idx - COLS);
+        if (r < ROWS - 1) out.push(idx + COLS);
+        if (c > 0) out.push(idx - 1);
+        if (c < COLS - 1) out.push(idx + 1);
+        return out;
+      }
+      var board = [];
+      for (var k = 1; k < N; k++) board.push(k);
+      board.push(0);
+      var zero = N - 1;
+      for (var step = 0; step < 80; step++) {
         var nb = neighbors(zero), pick = nb[Math.floor(Math.random() * nb.length)];
         board[zero] = board[pick]; board[pick] = 0; zero = pick;
       }
       var moves = 0, finished = false;
       progress(0, 1, "ходов: 0");
+      var solved = board.slice(); // всегда [1..N-1, 0] после перемешивания? проверим через исходный
+      var target = [];
+      for (var t = 1; t < N; t++) target.push(t);
+      target.push(0);
       function render() {
         grid.innerHTML = "";
         board.forEach(function (val, idx) {
-          var t = document.createElement("button");
-          t.className = "tile" + (val === 0 ? " empty" : "");
-          t.textContent = val === 0 ? "" : val;
-          t.addEventListener("pointerdown", function (e) {
+          var tile = document.createElement("button");
+          tile.className = "tile" + (val === 0 ? " empty" : "");
+          tile.textContent = val === 0 ? "" : val;
+          tile.style.fontSize = N > 6 ? "30px" : "36px";
+          tile.addEventListener("pointerdown", function (e) {
             e.preventDefault();
             if (finished) return;
             var z = board.indexOf(0);
-            var adj = [[1, 3], [0, 2, 4], [1, 5], [0, 4], [1, 3, 5], [2, 4]][z];
-            if (adj.indexOf(idx) === -1) { beep(200, .08, "sawtooth"); return; }
+            if (neighbors(z).indexOf(idx) === -1) { beep(200, .08, "sawtooth"); return; }
             board[z] = val; board[idx] = 0; moves++;
             progress(0, 1, "ходов: " + moves);
             beep(520, .06, "triangle"); buzz(8);
             render();
-            if (board.join(",") === "1,2,3,4,5,0") { finished = true; progress(1, 1, "готово!"); done(); }
+            if (board.join(",") === target.join(",")) { finished = true; progress(1, 1, "готово!"); done(); }
           });
-          grid.appendChild(t);
+          grid.appendChild(tile);
         });
       }
       render();
     }
   });
 
-  /* ================= ПЕРЕХОД ДАЛЬШЕ ================= */
-  function showNext() {
-    var last = stars >= TOTAL;
-    $("nextEmoji").textContent = last ? "🎉" : "⭐";
-    $("nextTitle").textContent = last ? "Все игры пройдены!" : "Готово!";
-    $("nextSub").textContent = last ? "Осталось совсем чуть-чуть" : stars + " из " + TOTAL + " · следующая игра";
-    $("nextBtn").textContent = last ? "Финал →" : "Дальше →";
+  /* ================= ПЕРЕХОД ПО УРОВНЯМ ================= */
+  function showNext(title, sub, btnText, action) {
+    $("nextEmoji").textContent = btnText.indexOf("финал") !== -1 ? "🎉" : "⭐";
+    $("nextTitle").textContent = title;
+    $("nextSub").textContent = sub;
+    $("nextBtn").textContent = btnText;
     var ov = $("nextOverlay");
     ov.classList.add("show");
-    $("nextBtn").onclick = function () { ov.classList.remove("show"); nextGame(); };
+    $("nextBtn").onclick = function () { ov.classList.remove("show"); action(); };
   }
 
-  function nextGame() {
+  function startGame() {
     clearTimers();
-    if (current >= queue.length) { show("s-final"); celebrate(); return; }
-    var game = GAMES[queue[current]];
-    current++;
+    if (gameIndex >= queue.length) { show("s-final"); celebrate(); return; }
+    level = 0;
+    startLevel();
+  }
+  function startLevel() {
+    clearTimers();
+    var game = GAMES[queue[gameIndex]];
     var stage = $("stage");
     stage.innerHTML = '<div class="hud"><span id="gProgress">0 / 1</span><span id="gExtra"></span></div>';
-    $("gTitle").textContent = game.title;
-    $("gHint").textContent = game.hint;
+    $("gTitle").textContent = game.title + " · уровень " + (level + 1) + "/" + LEVELS;
+    $("gHint").textContent = game.hints[level];
     show("s-game");
     var finished = false;
-    game.mount(stage, function () {
+    game.mount(stage, level, function () {
       if (finished) return; finished = true;
-      addStar();
-      showNext();
+      clearTimers();
+      if (level < LEVELS - 1) {
+        var passed = level + 1;
+        level++;
+        beep(900, .12); buzz(20);
+        showNext("Уровень " + passed + " пройден!", "Игра: " + game.title.replace(/ [^\s]+$/, "") + " · открыт уровень " + (level + 1), "Следующий уровень →", startLevel);
+      } else {
+        addStar();
+        gameIndex++;
+        var last = gameIndex >= queue.length;
+        showNext(last ? "Все игры пройдены!" : "Игра пройдена!",
+          last ? "Осталось посмотреть финал" : "Звезда " + stars + " из " + GAMES_TOTAL + " · следующая игра",
+          last ? "Финал →" : "Дальше →", startGame);
+      }
     });
   }
-
   function startRun() {
-    stars = 0; current = 0;
+    stars = 0; gameIndex = 0; level = 0;
     document.querySelectorAll("#stars span").forEach(function (s) { s.classList.remove("on"); });
     queue = shuffle(GAMES.map(function (g, i) { return i; }));
-    nextGame();
+    startGame();
   }
   function celebrate() { beep(660, .12); later(function () { beep(880, .12); }, 140); later(function () { beep(1046, .2); }, 290); buzz([40, 80, 40]); }
 
@@ -384,8 +427,9 @@
 
   if (IS_QA) {
     var qa = (location.search.match(/qa=(\d+)/) || [])[1];
-    if (qa) setTimeout(function () { queue = [Number(qa)]; current = 0; show("s-game"); nextGame(); }, 200);
-    if (/final=1/.test(location.search)) setTimeout(function () { show("s-final"); }, 200);
+    var lv = (location.search.match(/lv=(\d+)/) || [])[1] || "0";
+    if (qa) setTimeout(function () { queue = [Number(qa)]; gameIndex = 0; level = Number(lv); startLevel(); }, 200);
+    if (/final=1/.test(location.search)) setTimeout(function () { show("s-final"); }, 250);
   }
 })();
 </script>
